@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Real-Time ECG Plot</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<h2>ECG Real-Time Plot (mV)</h2>
+<button id="connectBtn">Connect to ECG Device</button>
+<canvas id="ecgChart" width="600" height="300"></canvas>
+
+<script>
+let ecgChart;
+let ecgData = [];
+const MAX_POINTS = 500;
+
+document.getElementById("connectBtn").onclick = async () => {
+    try {
+        const device = await navigator.bluetooth.requestDevice({
+            filters: [{ name: "ECG_EAR_250HZ" }],
+            optionalServices: ['00002315-0000-1000-8000-00805f9b34fb']
+        });
+
+        const server = await device.gatt.connect();
+        const svc = await server.getPrimaryService('00002315-0000-1000-8000-00805f9b34fb');
+        const char = await svc.getCharacteristic('00002315-bcE1-0000-1000-80000080805f9b34fb');
+
+        await char.startNotifications();
+        char.addEventListener('characteristicvaluechanged', event => {
+            const raw = event.target.value.getInt16(0, true);
+            const mV = raw / 100.0;
+            ecgData.push(mV);
+            if (ecgData.length > MAX_POINTS) {
+                ecgData.shift();
+            }
+            updateChart();
+        });
+
+    } catch (error) {
+        console.error(error);
+        alert("Connection failed: " + error.message);
+    }
+};
+
+function updateChart() {
+    ecgChart.data.labels.push("");
+    ecgChart.data.datasets[0].data.push(ecgData[ecgData.length - 1]);
+    if (ecgChart.data.labels.length > MAX_POINTS) {
+        ecgChart.data.labels.shift();
+        ecgChart.data.datasets[0].data.shift();
+    }
+    ecgChart.update();
+}
+
+window.onload = () => {
+    const ctx = document.getElementById('ecgChart').getContext('2d');
+    ecgChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'ECG (mV)',
+                borderColor: 'red',
+                borderWidth: 1,
+                data: []
+            }]
+        },
+        options: {
+            animation: false,
+            scales: {
+                y: { min: -2, max: 2 },
+                x: { display: false }
+            }
+        }
+    });
+};
+</script>
+</body>
+</html>
